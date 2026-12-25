@@ -382,8 +382,11 @@
   .m7card .range-bars { gap: 12px; margin-top: 10px; }
   .m7card .rb { min-width: 96px; }
   .m7card .car-dock { left: 12px; right: 12px; justify-content: center; }
+  /* 窄卡片仍保留全部标签（含温度 / 充电），只压缩间距并隐藏键名，避免信息丢失 */
+  .m7card .stag { gap: 5px; }
+  .m7card .stag .pill { height: 24px; padding: 0 8px; font-size: 11px; gap: 5px; }
+  .m7card .stag .pill .ico { width: 12px; height: 12px; }
   .m7card .stag .pill .k { display: none; }
-  .m7card .stage-tags .stag:not(.tire) { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

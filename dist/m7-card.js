@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var CARD_VERSION = '1.0.0';
+  var CARD_VERSION = '1.0.1';
   // 卡片资源目录：优先取当前脚本 URL；HA 以 ES Module 方式加载时没有 currentScript，
   // 回退到扫描 script 标签，最后回退到默认安装路径 /local/m7-car-card/（可用配置 base_url 覆盖）
   // 同时记录入口脚本的查询串（如 HACS 的 ?hacstag=...），附加到同目录子资源上避免升级后命中旧缓存
@@ -890,6 +890,8 @@
     var s = String(v);
     if (cfg.mapping.chg_state[s]) return cfg.mapping.chg_state[s];
     var l = s.toLowerCase();
+    if (l.indexOf('充电中') >= 0) return '充电中';
+    if (l.indexOf('未充电') >= 0) return '未充电';
     if (l.indexOf('stop') >= 0 || l.indexOf('已停止') >= 0 || l.indexOf('finish') >= 0 || l.indexOf('done') >= 0) return '充电已停止';
     if (l.indexOf('charg') >= 0 && l.indexOf('not') < 0 && l.indexOf('未') < 0 && l.indexOf('off') !== 0) return '充电中';
     if (l === 'on' || l === 'charging') return '充电中';
