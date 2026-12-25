@@ -52,10 +52,19 @@
 /* ---------------- 3D 舞台 ---------------- */
 .m7card #car-canvas {
   position: absolute; inset: 0; width: 100%; height: 100%;
-  display: block; touch-action: none; cursor: grab; outline: none;
+  display: block; cursor: default; outline: none;
 }
-.m7card #car-canvas:active { cursor: grabbing; }
 .m7card.locked #car-canvas { cursor: default; }
+/* 旋转触控区：只有车身居中这一竖条接管拖动 / 缩放，
+   左右两侧留出空白区域用于整个页面的上划 / 下划 */
+.m7card .car-orbit {
+  position: absolute; left: 50%; top: 0; bottom: 0;
+  width: min(62%, 440px); transform: translateX(-50%);
+  z-index: 1; touch-action: none; background: transparent;
+  cursor: grab;
+}
+.m7card .car-orbit:active { cursor: grabbing; }
+.m7card.locked .car-orbit { touch-action: pan-y !important; pointer-events: none; cursor: default; }
 .m7card.locked #car-spin { opacity: .38; cursor: not-allowed; }
 .m7card.locked #car-spin:hover { border-color: rgba(255, 255, 255, .08); color: #a9b0bf; }
 

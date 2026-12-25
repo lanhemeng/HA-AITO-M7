@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var CARD_VERSION = '1.0.2';
+  var CARD_VERSION = '1.0.3';
   // 卡片资源目录：优先取当前脚本 URL；HA 以 ES Module 方式加载时没有 currentScript，
   // 回退到扫描 script 标签，最后回退到默认安装路径 /local/m7-car-card/（可用配置 base_url 覆盖）
   // 同时记录入口脚本的查询串（如 HACS 的 ?hacstag=...），附加到同目录子资源上避免升级后命中旧缓存
@@ -121,6 +121,7 @@
   var TEMPLATE = ICONS + ''
     + '<div class="m7card">'
     + '  <canvas id="car-canvas" class="m7-canvas" tabindex="0" aria-label="问界 M7 3D 模型，可拖动旋转"></canvas>'
+    + '  <div class="car-orbit" id="car-orbit" aria-hidden="true"></div>'
     + '  <div class="stage-hud">'
     + '    <div class="range-head"><span class="range-num" id="v-sum">265</span><span class="range-side"><span class="sum-tag">SUM</span><span class="range-km">km</span></span></div>'
     + '    <div class="range-bars">'
@@ -201,6 +202,8 @@
     var FREE_VIEW = 'free';
 
     var canvas = root.querySelector('.m7-canvas');
+    // 旋转交互绑定在居中的透明触控区上（不是整块画布），左右两侧留给页面上下滑动
+    var orbitEl = root.querySelector('#car-orbit') || canvas;
     var card = root;
     var loadingEl = root.querySelector('#car-loading');
     var loadingText = root.querySelector('#car-loading-text');
@@ -438,7 +441,7 @@
       var center = box.getCenter(new THREE.Vector3());
       var radius = size.length() / 2;
 
-      var controls = new window.__OrbitControls(camera, canvas);
+      var controls = new window.__OrbitControls(camera, orbitEl);
       controls.target.copy(center);
       controls.enableDamping = true;
       controls.dampingFactor = 0.07;
@@ -461,7 +464,8 @@
         var a = camera.aspect || 1;
         var tanV = Math.tan(camera.fov * DEG / 2);
         if (viewName === 'top') {
-          var halfV = size.x * 0.5 / 0.72;
+          // 正俯视：车长（x）沿屏幕纵向；比其它视角再缩小一些，避免车尾压到下方信息区
+          var halfV = size.x * 0.5 / 0.56;
           var halfH = size.z * 0.5 / 0.46;
           return Math.max(halfV / tanV, halfH / (tanV * a)) * 1.03;
         }
@@ -490,6 +494,20 @@
         camera.lookAt(controls.target);
       }
       function easeInOut(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+
+      // 构图偏移：俯视保持居中，其它视角（含自由视角）把车整体上移一点，
+      // 让视觉重心避开底部的信息条 / 快捷控制 / 视角切换栏
+      var SHIFT_RATIO = 0.06;
+      var shiftNow = 0;
+      function targetShift(name) {
+        if (name === 'top') return 0;
+        return (card.clientHeight || 0) * SHIFT_RATIO;
+      }
+      function applyShift(px) {
+        var w = card.clientWidth || 1, h = card.clientHeight || 1;
+        if (px > 0.5) camera.setViewOffset(w, h, 0, px, w, h);
+        else camera.clearViewOffset();
+      }
 
       var spinOn = false;
       var tween = null;
@@ -541,8 +559,21 @@
         });
       });
       function onUserInterrupt() { if (mode === FREE_VIEW) cancelTween(); }
-      canvas.addEventListener('pointerdown', onUserInterrupt);
-      canvas.addEventListener('wheel', onUserInterrupt, { passive: true });
+      orbitEl.addEventListener('pointerdown', onUserInterrupt);
+      orbitEl.addEventListener('wheel', onUserInterrupt, { passive: true });
+      // 左右两侧非旋转区域的滚轮缩放：转发给旋转区，由 OrbitControls 统一处理
+      if (orbitEl !== canvas) {
+        canvas.addEventListener('wheel', function (e) {
+          onUserInterrupt();
+          if (mode !== FREE_VIEW || !controls.enabled) return;
+          orbitEl.dispatchEvent(new WheelEvent('wheel', {
+            deltaY: e.deltaY, deltaMode: e.deltaMode, deltaX: e.deltaX,
+            clientX: e.clientX, clientY: e.clientY,
+            ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey,
+            bubbles: false, cancelable: true
+          }));
+        }, { passive: true });
+      }
       controls.addEventListener('start', function () {
         cancelTween();
         if (mode === FREE_VIEW) setActiveView(FREE_VIEW);
@@ -655,6 +686,9 @@
         renderer.setSize(w, h, false);
         controls.maxDistance = fitDistance() * 3.2;
         tags.forEach(function (t) { t.w = 0; t.h = 0; });
+        // 尺寸变化后重新套用当前视角的垂直偏移（俯视 0，其余上移）
+        shiftNow = targetShift(mode);
+        applyShift(shiftNow);
         if (!scaleFraming) return;
         var target = fitDistance(mode === FREE_VIEW ? null : mode);
         if (tween) { tween.to.dist = target; }
@@ -695,6 +729,16 @@
           );
           if (k >= 1) { tween = null; controls.enabled = mode === FREE_VIEW; controls.update(); }
         } else controls.update();
+        // 切换视角时平滑过渡垂直偏移（俯视 0 ↔ 其余视角上移）
+        var tgtShift = targetShift(mode);
+        if (shiftNow !== tgtShift) {
+          if (reduceMotion) shiftNow = tgtShift;
+          else {
+            shiftNow += (tgtShift - shiftNow) * Math.min(1, dt * 10);
+            if (Math.abs(tgtShift - shiftNow) < 0.25) shiftNow = tgtShift;
+          }
+          applyShift(shiftNow);
+        }
         renderer.render(scene, camera);
         updateTags();
       }
@@ -704,6 +748,8 @@
       if (qv === FREE_VIEW) heroName = FREE_VIEW;
       else if (qv && VIEWS[qv]) { hero = VIEWS[qv]; heroName = qv; }
       var startFit = fitDistance(heroName === FREE_VIEW ? null : heroName);
+      shiftNow = targetShift(heroName);
+      applyShift(shiftNow);
       placeFrom(hero.az, hero.el, heroName === FREE_VIEW ? startFit : startFit * 1.16);
       renderer.render(scene, camera);
       requestAnimationFrame(frame);
