@@ -1,0 +1,393 @@
+/* ============================================================
+   问界 M7 · Home Assistant 3D 卡片样式
+   仅保留车辆 3D 舞台：续航 / 投影标签 / 信息条 / 快捷控制 / 视角切换
+   基于 prototype/css/style.css 的舞台部分，作用域为卡片 .m7card
+   ============================================================ */
+
+:host {
+  display: block;
+  --m7-height: 480px;
+}
+
+.m7card {
+  position: relative;
+  height: var(--m7-height);
+  min-height: 360px;
+  border-radius: var(--ha-card-border-radius, 12px);
+  border: 1px solid var(--ha-card-border-color, #22252c);
+  overflow: hidden;
+  container-type: inline-size;
+  background: radial-gradient(88% 78% at 50% 42%, #1b2638 0%, #101825 48%, #090c12 100%);
+  color: #f1f3f6;
+  font-family: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  --accent: #5b93f8;
+  --amber: #e9a23b;
+  --green: #38c172;
+  --muted: #8a8f9c;
+  --muted-dim: #6f7686;
+  --text: #f1f3f6;
+  --text-soft: #cdd2dc;
+  --card-border: #22252c;
+}
+.m7card *, .m7card *::before, .m7card *::after { box-sizing: border-box; }
+.m7card button {
+  appearance: none; -webkit-appearance: none;
+  border: 0; background: none; padding: 0; margin: 0;
+  font: inherit; color: inherit; cursor: pointer;
+}
+.m7card button:focus-visible, .m7card canvas:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+/* 通用线性图标 */
+.m7card .ico {
+  width: 19px; height: 19px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------------- 3D 舞台 ---------------- */
+.m7card #car-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  display: block; touch-action: none; cursor: grab; outline: none;
+}
+.m7card #car-canvas:active { cursor: grabbing; }
+.m7card.locked #car-canvas { cursor: default; }
+.m7card.locked #car-spin { opacity: .38; cursor: not-allowed; }
+.m7card.locked #car-spin:hover { border-color: rgba(255, 255, 255, .08); color: #a9b0bf; }
+
+/* 左上：续航里程块 */
+.m7card .stage-hud {
+  position: absolute; left: 14px; top: 12px; z-index: 2;
+  pointer-events: none;
+}
+.m7card .range-head { display: flex; align-items: flex-end; gap: 8px; }
+.m7card .range-num {
+  font-size: 46px; font-weight: 700; line-height: .88;
+  color: #f2f6fd; letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, .55);
+}
+.m7card .range-side { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding-bottom: 4px; }
+.m7card .sum-tag {
+  font-size: 9.5px; font-weight: 600; letter-spacing: .1em;
+  color: #d5dceb; background: rgba(255, 255, 255, .16);
+  padding: 1px 5px; border-radius: 4px;
+}
+.m7card .range-km { font-size: 12.5px; color: #bcc5d6; line-height: 1; }
+.m7card .range-bars { display: flex; gap: 18px; margin-top: 13px; }
+.m7card .rb { min-width: 118px; }
+.m7card .rb-top { display: flex; align-items: baseline; gap: 6px; }
+.m7card .rb-label { font-size: 12.5px; color: #9aa4b6; letter-spacing: .02em; }
+.m7card .rb-top b {
+  font-size: 12.5px; font-weight: 600; color: #e8edf6;
+  font-variant-numeric: tabular-nums;
+}
+.m7card .rb-track {
+  margin-top: 7px; height: 4px; border-radius: 2px;
+  background: rgba(255, 255, 255, .16); overflow: hidden;
+}
+.m7card .rb-fill {
+  display: block; height: 100%; border-radius: 2px;
+  transition: width .55s cubic-bezier(.2, .8, .2, 1);
+}
+.m7card .rb-fill.ev { background: #34d058; }
+.m7card .rb-fill.fuel { background: #2f7bf6; }
+
+/* 右上信息条：总里程 / 移动状态 / 车辆在线 / 最后在线 */
+.m7card .stage-foot {
+  position: absolute; right: 80px; top: 9px; z-index: 2;
+  display: flex; flex-wrap: nowrap; gap: 6px; pointer-events: none;
+  max-width: calc(100% - 210px);
+}
+.m7card .foot-item {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 11px; border-radius: 999px;
+  background: rgba(11, 14, 21, .68);
+  border: 1px solid rgba(255, 255, 255, .07);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  font-size: 11.5px; color: #8f98a9; letter-spacing: .03em; white-space: nowrap;
+}
+.m7card .foot-item .ico { width: 14px; height: 14px; color: #7ea6ff; }
+.m7card .foot-item b { color: #e8edf6; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.m7card .foot-btn {
+  pointer-events: auto; cursor: pointer;
+  transition: color .2s ease, border-color .2s ease, background-color .2s ease, box-shadow .2s ease;
+}
+.m7card .foot-btn:hover { color: #e5e8ee; border-color: rgba(255, 255, 255, .18); background: rgba(17, 22, 33, .82); }
+.m7card .foot-btn:active { transform: scale(.97); }
+.m7card .foot-btn[data-moving="准备中"] {
+  color: #f0c67a; border-color: rgba(233, 162, 59, .45);
+  background: rgba(38, 28, 12, .78);
+  box-shadow: 0 0 16px -6px rgba(233, 162, 59, .6);
+}
+.m7card .foot-btn[data-moving="准备中"] .ico { color: #f0c67a; }
+.m7card .foot-btn[data-moving="准备中"] b { color: #ffe2ac; }
+.m7card .foot-btn[data-moving="行驶"] {
+  color: #8fb3ff; border-color: rgba(91, 147, 248, .5);
+  background: rgba(17, 30, 58, .8);
+  box-shadow: 0 0 16px -6px rgba(91, 147, 248, .65);
+}
+.m7card .foot-btn[data-moving="行驶"] .ico { color: #8fb3ff; }
+.m7card .foot-btn[data-moving="行驶"] b { color: #d7e6ff; }
+
+/* 左下快捷控制实体：一键备车 / 哨兵模式 / 空调开关 */
+.m7card .stage-ctrl {
+  position: absolute; left: 12px; bottom: 12px; z-index: 2;
+  display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none;
+  max-width: calc(100% - 300px);
+}
+.m7card .foot-ctrl {
+  pointer-events: auto; cursor: pointer;
+  transition: color .2s ease, border-color .2s ease, background-color .2s ease, box-shadow .2s ease;
+}
+.m7card .foot-ctrl:hover { color: #e5e8ee; border-color: rgba(255, 255, 255, .18); background: rgba(17, 22, 33, .82); }
+.m7card .foot-ctrl:active { transform: scale(.97); }
+.m7card .foot-ctrl[aria-pressed="true"] {
+  color: #8fb3ff; border-color: rgba(91, 147, 248, .5);
+  background: rgba(17, 30, 58, .8);
+  box-shadow: 0 0 16px -6px rgba(91, 147, 248, .65);
+}
+.m7card .foot-ctrl[aria-pressed="true"] .ico { color: #8fb3ff; }
+.m7card .foot-ctrl[aria-pressed="true"] b { color: #d7e6ff; }
+
+/* ---------------- 3D 投影标签 ---------------- */
+.m7card .stage-tags {
+  position: absolute; inset: 0; z-index: 2;
+  pointer-events: none; overflow: hidden;
+}
+.m7card .stag {
+  position: absolute; left: 0; top: 0;
+  display: flex; align-items: center; gap: 7px;
+  will-change: transform, opacity;
+  opacity: 0;
+  transition: opacity .28s ease;
+}
+.m7card .stag.show { opacity: 1; }
+.m7card .stag .dot {
+  position: relative;
+  width: 7px; height: 7px; border-radius: 50%; flex: none;
+  background: #7ea6ff;
+  box-shadow: 0 0 0 3px rgba(126, 166, 255, .18), 0 0 10px rgba(126, 166, 255, .55);
+}
+.m7card .stag .lead {
+  flex: none; background: rgba(126, 166, 255, .45);
+  border-radius: 1px;
+}
+.m7card .stag.tire .dot { background: #5b93f8; }
+.m7card .stag .pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 27px; padding: 0 10px; border-radius: 8px;
+  background: rgba(12, 16, 25, .84);
+  border: 1px solid rgba(120, 150, 215, .22);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, .7);
+  white-space: nowrap; font-size: 11.5px;
+}
+.m7card .stag .pill .ico { width: 14px; height: 14px; color: #7ea6ff; }
+.m7card .stag .pill .k { color: #8f98a9; letter-spacing: .03em; }
+.m7card .stag .pill .v {
+  color: #eef2f9; font-weight: 600; letter-spacing: .01em;
+  font-variant-numeric: tabular-nums;
+}
+.m7card .stag.tire .pill {
+  border-color: rgba(91, 147, 248, .34);
+  background: rgba(13, 20, 35, .88);
+}
+.m7card .stag.tire .pill .v { color: #cfe0ff; }
+
+/* 充电中：绿色 + 能量流动 */
+.m7card .stag.charging .dot {
+  background: #3ddc84;
+  box-shadow: 0 0 0 3px rgba(61, 220, 132, .2), 0 0 12px rgba(61, 220, 132, .85);
+  animation: m7chgDotGlow 1.6s ease-in-out infinite;
+}
+.m7card .stag.charging .dot::after {
+  content: '';
+  position: absolute; inset: -3px; border-radius: 50%;
+  border: 1px solid rgba(61, 220, 132, .85);
+  animation: m7chgRing 1.6s ease-out infinite;
+}
+.m7card .stag.charging .lead {
+  position: relative;
+  background: rgba(61, 220, 132, .32);
+}
+.m7card .stag.charging .lead::before {
+  content: '';
+  position: absolute; top: 50%;
+  width: 14px; height: 5px; margin-top: -2.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(61, 220, 132, 0), #a8ffcc 55%, rgba(61, 220, 132, 0));
+  filter: drop-shadow(0 0 4px rgba(61, 220, 132, .95));
+  animation: m7chgFlow 1.4s linear infinite;
+}
+.m7card .stag.dir-rev.charging .lead::before { animation-direction: reverse; }
+.m7card .stag.charging .pill {
+  border-color: rgba(61, 220, 132, .5);
+  background: rgba(9, 24, 17, .88);
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, .7), 0 0 16px -6px rgba(61, 220, 132, .55);
+}
+.m7card .stag.charging .pill .ico { color: #3ddc84; }
+.m7card .stag.charging .pill .k { color: #8fd6ab; }
+.m7card .stag.charging .pill .v { color: #d5ffe6; }
+
+.m7card .stag .pill .vsep {
+  width: 1px; height: 11px; flex: none;
+  background: rgba(120, 150, 215, .28);
+}
+.m7card .stag .pill .chg-val { display: inline-flex; align-items: center; gap: 4px; }
+.m7card .stag .pill .ico-mini { width: 12px; height: 12px; }
+
+/* 充电已停止：黄色、无能量流动 */
+.m7card .stag.stopped .dot {
+  background: #e9a23b;
+  box-shadow: 0 0 0 3px rgba(233, 162, 59, .2), 0 0 10px rgba(233, 162, 59, .6);
+}
+.m7card .stag.stopped .lead { background: rgba(233, 162, 59, .34); }
+.m7card .stag.stopped .pill {
+  border-color: rgba(233, 162, 59, .5);
+  background: rgba(32, 24, 10, .88);
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, .7), 0 0 16px -6px rgba(233, 162, 59, .45);
+}
+.m7card .stag.stopped .pill .ico { color: #f0c67a; }
+.m7card .stag.stopped .pill .v { color: #ffe2ac; }
+.m7card .stag.stopped .pill .vsep { background: rgba(233, 162, 59, .35); }
+
+/* 未充电：隐藏充电标签 */
+.m7card .stag.off { display: none; }
+
+.m7card .stag[data-pos="side"], .m7card .stag[data-pos="right"] { flex-direction: row; }
+.m7card .stag[data-pos="left"] { flex-direction: row-reverse; }
+.m7card .stag[data-pos="above"] { flex-direction: column-reverse; }
+.m7card .stag[data-pos="below"] { flex-direction: column; }
+.m7card .stag[data-pos="side"] .lead,
+.m7card .stag[data-pos="left"] .lead,
+.m7card .stag[data-pos="right"] .lead { height: 1px; }
+.m7card .stag[data-pos="above"] .lead,
+.m7card .stag[data-pos="below"] .lead { width: 1px; }
+
+@keyframes m7chgFlow {
+  0%   { left: 100%; opacity: 0; }
+  18%  { opacity: 1; }
+  82%  { opacity: 1; }
+  100% { left: -14px; opacity: 0; }
+}
+@keyframes m7chgRing {
+  0%   { transform: scale(.6); opacity: .95; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+@keyframes m7chgDotGlow {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(61, 220, 132, .18), 0 0 8px rgba(61, 220, 132, .65); }
+  50%      { box-shadow: 0 0 0 4px rgba(61, 220, 132, .28), 0 0 16px rgba(61, 220, 132, .95); }
+}
+
+/* 右上工具按钮 */
+.m7card .car-tools {
+  position: absolute; top: 9px; right: 9px;
+  display: flex; gap: 6px; z-index: 2;
+}
+.m7card .icon-btn {
+  width: 28px; height: 28px; border-radius: 8px;
+  display: grid; place-items: center;
+  color: #a9b0bf;
+  border: 1px solid rgba(255, 255, 255, .08);
+  background: rgba(13, 15, 21, .68);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  transition: color .2s ease, border-color .2s ease, background-color .2s ease, transform .15s ease;
+}
+.m7card .icon-btn .ico { width: 15px; height: 15px; }
+.m7card .icon-btn:hover { color: #eef1f6; border-color: rgba(255, 255, 255, .18); }
+.m7card .icon-btn:active { transform: scale(.94); }
+.m7card .icon-btn[aria-pressed="true"] {
+  color: #8fb3ff; border-color: rgba(91, 147, 248, .45);
+  background: rgba(46, 88, 196, .22);
+}
+
+/* 底部视角切换 */
+.m7card .car-dock {
+  position: absolute; right: 12px; bottom: 10px;
+  display: flex; align-items: center; gap: 2px; padding: 3px;
+  border-radius: 999px;
+  background: rgba(11, 13, 19, .74);
+  border: 1px solid rgba(255, 255, 255, .07);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  z-index: 2; white-space: nowrap;
+}
+.m7card .car-dock button {
+  height: 26px; padding: 0 10px; border-radius: 999px;
+  font-size: 11.5px; letter-spacing: .03em; color: #9aa1af;
+  transition: color .2s ease, background-color .2s ease;
+}
+.m7card .car-dock button:hover { color: #e5e8ee; }
+.m7card .car-dock button[aria-pressed="true"] {
+  background: #e9edf5; color: #101318; font-weight: 600;
+}
+.m7card .dock-sep {
+  width: 1px; height: 14px; margin: 0 3px; flex: none;
+  background: rgba(255, 255, 255, .14);
+}
+
+/* 加载遮盖 */
+.m7card .car-loading {
+  position: absolute; inset: 0; z-index: 3;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; font-size: 12px; letter-spacing: .1em; color: #8f96a5;
+  background: rgba(9, 12, 18, .6);
+  transition: opacity .5s ease, visibility .5s ease;
+}
+.m7card .car-loading.hide { opacity: 0; visibility: hidden; pointer-events: none; }
+.m7card .spinner {
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .12); border-top-color: #6ea0ff;
+  animation: m7spin .9s linear infinite;
+}
+@keyframes m7spin { to { transform: rotate(360deg); } }
+
+/* 自由视角提示 */
+.m7card .stage-tip {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+  z-index: 1; font-size: 11.5px; color: var(--muted-dim); letter-spacing: .06em;
+  pointer-events: none; white-space: nowrap; opacity: 0; transition: opacity .3s ease;
+}
+.m7card.tips .stage-tip { opacity: 1; }
+
+/* ---------------- 容器响应式：按卡片自身宽度 ---------------- */
+@container (max-width: 1400px) {
+  .m7card .range-num { font-size: 40px; }
+  .m7card .rb { min-width: 106px; }
+}
+@container (max-width: 1000px) and (min-width: 761px) {
+  .m7card .stage-foot {
+    left: 262px; right: 80px; max-width: none;
+    flex-wrap: wrap; justify-content: flex-end; row-gap: 6px;
+  }
+}
+@container (max-width: 760px) {
+  .m7card .stage-foot {
+    left: 12px; right: auto; top: auto; bottom: 50px; max-width: calc(100% - 24px);
+    flex-direction: column; align-items: flex-start; gap: 6px;
+  }
+  .m7card .stage-ctrl {
+    left: auto; right: 12px; bottom: 50px; max-width: calc(100% - 24px);
+    flex-direction: column; align-items: flex-end; gap: 6px;
+  }
+  .m7card .stage-tip { display: none; }
+}
+@container (max-width: 680px) {
+  .m7card .range-num { font-size: 34px; }
+  .m7card .range-bars { gap: 12px; margin-top: 10px; }
+  .m7card .rb { min-width: 96px; }
+  .m7card .car-dock { left: 12px; right: 12px; justify-content: center; }
+  .m7card .stag .pill .k { display: none; }
+  .m7card .stage-tags .stag:not(.tire) { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m7card .spinner { animation-duration: 2.6s; }
+  .m7card .stag.charging .dot, .m7card .stag.charging .dot::after, .m7card .stag.charging .lead::before { animation: none !important; }
+  .m7card * { transition-duration: .01ms !important; }
+}
