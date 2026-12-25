@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var CARD_VERSION = '1.0.3';
+  var CARD_VERSION = '1.0.4';
   // 卡片资源目录：优先取当前脚本 URL；HA 以 ES Module 方式加载时没有 currentScript，
   // 回退到扫描 script 标签，最后回退到默认安装路径 /local/m7-car-card/（可用配置 base_url 覆盖）
   // 同时记录入口脚本的查询串（如 HACS 的 ?hacstag=...），附加到同目录子资源上避免升级后命中旧缓存
@@ -591,10 +591,48 @@
           pos: el.getAttribute('data-pos') || 'out',
           topDrop: parseFloat(el.getAttribute('data-top-drop')) || 0,
           always: el.classList.contains('tire') || el.hasAttribute('data-always'),
+          // 俯视图避车：胎压与充电标签参与；温度标签保持原样
+          avoidTop: el.classList.contains('tire') || el.id === 'tag-charge',
+          dockTop: el.id === 'tag-charge',
+          leadEl: el.querySelector('.lead'),
+          pillEl: el.querySelector('.pill'),
+          leadW: parseFloat((el.querySelector('.lead') || { style: {} }).style.width) || 0,
+          leadCur: null,
           w: 0, h: 0
         };
       });
       var tmpV = new THREE.Vector3(), tmpD = new THREE.Vector3(), centerNdc = new THREE.Vector3();
+      var tmpC = new THREE.Vector3();
+      var boxCorners = [];
+      (function () {
+        for (var xi = 0; xi < 2; xi++) for (var yi = 0; yi < 2; yi++) for (var zi = 0; zi < 2; zi++) {
+          boxCorners.push(new THREE.Vector3(
+            xi ? box.max.x : box.min.x,
+            yi ? box.max.y : box.min.y,
+            zi ? box.max.z : box.min.z
+          ));
+        }
+      })();
+      function topCarRect(w, h) {
+        var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (var i = 0; i < boxCorners.length; i++) {
+          tmpC.copy(boxCorners[i]).project(camera);
+          var sx = (tmpC.x * 0.5 + 0.5) * w, sy = (-tmpC.y * 0.5 + 0.5) * h;
+          if (sx < x0) x0 = sx; if (sx > x1) x1 = sx;
+          if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
+        }
+        return { x0: x0, y0: y0, x1: x1, y1: y1 };
+      }
+      // 仅俯视改引线长度；其它视角一律还原内联原始长度
+      function setLead(t, px) {
+        if (!t.leadEl || !(t.leadW > 0)) return;
+        var v = px == null ? t.leadW : px;
+        if (t.leadCur === v) return;
+        t.leadCur = v;
+        t.leadEl.style.width = v + 'px';
+        t.leadEl.style.visibility = v > 0.5 ? '' : 'hidden';
+      }
+      var TOP_PAD = 6;
 
       function relax(placed, w, h, bottomPad) {
         for (var pass = 0; pass < 4; pass++) {
@@ -618,6 +656,35 @@
       // 窄容器下左下/右下控制区竖排占高，标签底部留出避让空间
       var footEl = root.querySelector('.stage-foot');
       var ctrlEl = root.querySelector('.stage-ctrl');
+      var hudEl = root.querySelector('.stage-hud');
+      // 俯视避车：让胶囊落在车身投影外侧；必要时缩短引线，
+      // 充电标签在窄容器两侧都放不下时停靠到车顶上方空白带（不拉长引线）
+      function placeTop(t, px, py, fixed, th, pillW, w, carR, hudBottom) {
+        var left = px < (carR.x0 + carR.x1) / 2;
+        var maxLead, minLead;
+        if (left) {
+          maxLead = px - 4.5 - fixed;
+          minLead = px - fixed + 3.5 + pillW - (carR.x0 - TOP_PAD);
+        } else {
+          maxLead = w - px - 4.5 - fixed;
+          minLead = (carR.x1 + TOP_PAD) - px + 3.5 - fixed + pillW;
+        }
+        if (t.dockTop && (maxLead < 0 || minLead > maxLead)) {
+          var xd = (w - fixed) / 2;
+          xd = Math.max(8, Math.min(w - 8 - fixed, xd));
+          var yd = carR.y0 - th - 6;
+          if (yd < hudBottom + 4) yd = carR.y0 - th - 1;
+          yd = Math.max(46, yd);
+          return { lead: 0, dir: 'row', x: xd, y: yd };
+        }
+        var lead = Math.min(t.leadW, maxLead);
+        if (lead < minLead) lead = Math.min(minLead, maxLead);
+        if (lead < 0) lead = 0;
+        var tw2 = fixed + lead;
+        var tx2 = left ? px - tw2 + 3.5 : px - 3.5;
+        tx2 = Math.max(8, Math.min(w - 8 - tw2, tx2));
+        return { lead: lead, dir: left ? 'row-reverse' : 'row', x: tx2, y: py - th / 2 };
+      }
       function bottomReserve(w) {
         if (w > 760) return 52;
         var fh = footEl ? footEl.offsetHeight : 0;
@@ -632,6 +699,11 @@
         var topView = camEl > 40;
         centerNdc.copy(center).project(camera);
         var cx = (centerNdc.x * 0.5 + 0.5) * w;
+        // 仅固定「俯视」视角且相机已基本到位时启用避车，
+        // 避免视角切换过渡途中标签提前跳动；自由视角完全沿用原布局
+        var avoidTop = mode === 'top' && camEl > 82;
+        var carR = avoidTop ? topCarRect(w, h) : null;
+        var hudBottom = (avoidTop && hudEl) ? hudEl.offsetTop + hudEl.offsetHeight : 0;
         var placed = [];
         for (var i = 0; i < tags.length; i++) {
           var t = tags[i], el = t.el;
@@ -648,10 +720,18 @@
           if (tmpV.z > 1 || px < -40 || px > w + 40 || py < -40 || py > h + 40) visible = false;
           el.classList.toggle('show', visible);
           if (!visible) continue;
+          if (!avoidTop || !t.avoidTop) setLead(t, null);
           var cw = el.offsetWidth, ch = el.offsetHeight;
           if (cw !== t.w || ch !== t.h) { t.w = cw; t.h = ch; }
           var tw = cw, th = ch, tx, ty, dir;
-          if (t.pos === 'above') { dir = 'column-reverse'; tx = px - tw / 2; ty = py - th + 3.5; }
+          if (avoidTop && t.avoidTop) {
+            var curLead = t.leadCur == null ? t.leadW : t.leadCur;
+            var fixed = cw - curLead;
+            var res = placeTop(t, px, py, fixed, ch, t.pillEl ? t.pillEl.offsetWidth : (cw - curLead), w, carR, hudBottom);
+            setLead(t, res.lead);
+            tw = fixed + res.lead;
+            dir = res.dir; tx = res.x; ty = res.y;
+          } else if (t.pos === 'above') { dir = 'column-reverse'; tx = px - tw / 2; ty = py - th + 3.5; }
           else if (t.pos === 'below') { dir = 'column'; tx = px - tw / 2; ty = py - 3.5; }
           else {
             // 默认让胶囊朝远离车辆中心的方向展开；若该方向会越出卡片边界则翻到另一侧，
