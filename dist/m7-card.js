@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var CARD_VERSION = '1.0.1';
+  var CARD_VERSION = '1.0.2';
   // 卡片资源目录：优先取当前脚本 URL；HA 以 ES Module 方式加载时没有 currentScript，
   // 回退到扫描 script 标签，最后回退到默认安装路径 /local/m7-car-card/（可用配置 base_url 覆盖）
   // 同时记录入口脚本的查询串（如 HACS 的 ?hacstag=...），附加到同目录子资源上避免升级后命中旧缓存
@@ -623,7 +623,18 @@
           if (t.pos === 'above') { dir = 'column-reverse'; tx = px - tw / 2; ty = py - th + 3.5; }
           else if (t.pos === 'below') { dir = 'column'; tx = px - tw / 2; ty = py - 3.5; }
           else {
-            if (px < cx) { dir = 'row-reverse'; tx = px - tw + 3.5; } else { dir = 'row'; tx = px - 3.5; }
+            // 默认让胶囊朝远离车辆中心的方向展开；若该方向会越出卡片边界则翻到另一侧，
+            // 保证圆点（.dot）始终停在锚点投影位置，不被边界钳制拉离车身锚点
+            if (px < cx) {
+              dir = 'row-reverse'; tx = px - tw + 3.5;
+              if (tx < 8) { dir = 'row'; tx = px - 3.5; }
+            } else {
+              dir = 'row'; tx = px - 3.5;
+              if (tx + tw > w - 8) { dir = 'row-reverse'; tx = px - tw + 3.5; }
+            }
+            // 两侧都放不下（标签比卡片可用宽度还大）时贴边兜底
+            if (tx < 8) tx = 8;
+            if (tx + tw > w - 8) tx = Math.max(8, w - tw - 8);
             ty = py - th / 2;
           }
           el.style.flexDirection = dir;
