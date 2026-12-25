@@ -2,12 +2,12 @@
    问界 M7 · Home Assistant 自定义卡片（单文件）
    - 只保留车辆 3D 舞台：续航 / 投影标签 / 信息条 / 快捷控制 / 视角切换
    - 通过卡片配置 entities.* 关联 HA 实体（见 README.md）
-   - 依赖同目录：vendor-three.js、m7-card.css、AITO_M7_blue.glb
+   - 依赖同目录：vendor-three.js、m7-card.css、AITO_M7_blue.glb（移动端卡片用 AITO_M7_mobile.glb）
    ============================================================ */
 (function () {
   'use strict';
 
-  var CARD_VERSION = '1.0.4';
+  var CARD_VERSION = '1.1.0';
   // 卡片资源目录：优先取当前脚本 URL；HA 以 ES Module 方式加载时没有 currentScript，
   // 回退到扫描 script 标签，最后回退到默认安装路径 /local/m7-car-card/（可用配置 base_url 覆盖）
   // 同时记录入口脚本的查询串（如 HACS 的 ?hacstag=...），附加到同目录子资源上避免升级后命中旧缓存
@@ -401,7 +401,7 @@
     }
 
     async function boot() {
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg._maxDpr || 2));
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = EXPOSURE;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -414,7 +414,7 @@
       scene.environmentIntensity = ENV_INTENSITY;
 
       var loader = new window.__GLTFLoader();
-      var url = cfg.model_url || asset(cfg, 'AITO_M7_blue.glb');
+      var url = cfg.model_url || asset(cfg, cfg._modelFile || 'AITO_M7_blue.glb');
       var gltf = await loader.loadAsync(url);
       var car = gltf.scene;
       scene.add(car);
@@ -857,6 +857,9 @@
       super();
       this.attachShadow({ mode: 'open' });
     }
+    // 子类可覆盖：默认模型文件与渲染像素比上限
+    static get modelFile() { return 'AITO_M7_blue.glb'; }
+    static get maxPixelRatio() { return 2; }
     static getStubConfig() {
       return { entities: {} };
     }
@@ -865,6 +868,8 @@
       this._cfg = mergeCfg(config);
       this._cfg._base = resolveBase(this._cfg);
       this._cfg._tag = resolveTag(this._cfg);
+      this._cfg._modelFile = this.constructor.modelFile || 'AITO_M7_blue.glb';
+      this._cfg._maxDpr = this.constructor.maxPixelRatio || 2;
       ensureVendor(this._cfg);
       if (!this._built) {
         this.shadowRoot.innerHTML = '<link rel="stylesheet" href="' + asset(this._cfg, 'm7-card.css') + '">' + TEMPLATE;
@@ -1046,8 +1051,17 @@
     return Math.floor(diff / 86400000) + ' 天前';
   }
 
+  // ---------- 移动端卡片元素（共用全部逻辑，默认加载轻量模型） ----------
+  class M7CarCardMobile extends M7CarCard {
+    static get modelFile() { return 'AITO_M7_mobile.glb'; }
+    static get maxPixelRatio() { return 1.5; }
+  }
+
   if (!customElements.get('m7-car-card')) {
     customElements.define('m7-car-card', M7CarCard);
+  }
+  if (!customElements.get('m7-car-card-mobile')) {
+    customElements.define('m7-car-card-mobile', M7CarCardMobile);
   }
   window.customCards = window.customCards || [];
   if (!window.customCards.some(function (c) { return c.type === 'm7-car-card'; })) {
@@ -1055,6 +1069,15 @@
       type: 'm7-car-card',
       name: '问界 M7 · 3D 车辆卡片',
       description: '问界 M7 3D 车控与状态卡片，可在配置中关联 HA 实体',
+      preview: true,
+      documentationURL: 'https://github.com/lanhemeng/HA-AITO-M7'
+    });
+  }
+  if (!window.customCards.some(function (c) { return c.type === 'm7-car-card-mobile'; })) {
+    window.customCards.push({
+      type: 'm7-car-card-mobile',
+      name: '问界 M7 · 3D 车辆卡片 移动端',
+      description: '面向移动端的问界 M7 3D 车辆卡片，使用轻量模型快速加载',
       preview: true,
       documentationURL: 'https://github.com/lanhemeng/HA-AITO-M7'
     });

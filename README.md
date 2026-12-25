@@ -17,6 +17,7 @@
 - **左下快捷控制**：一键备车、哨兵模式、空调开关（可调用 HA 服务）
 - **实体驱动联动**：移动状态控制车灯与车轮旋转，充电状态驱动能量流动动画
 - **响应式**：按卡片自身宽度（container query）自动适配，窄屏下标签自动避让
+- **双卡片入口**：除桌面版外另提供 **问界 M7 · 3D 车辆卡片 移动端**（`custom:m7-car-card-mobile`），使用 512 贴图 + 几何量化/简化的轻量模型（约 4.2 MB，与桌面版 27 MB 相比体积减少约 84%），手机/平板加载更快
 
 | 正侧视角 | 演示数据 |
 | --- | --- |
@@ -30,13 +31,14 @@
 2. 添加存储库地址：`https://github.com/lanhemeng/HA-AITO-M7`，类型选择 **Lovelace / 仪表盘**
 3. 在 HACS 中搜索 **问界 M7 · 3D 车辆卡片**，点击 **下载**
 4. 刷新浏览器（必要时重启 HA），HACS 会自动注册资源 `/hacsfiles/HA-AITO-M7/m7-card.js`
-5. 编辑仪表盘 → 添加卡片 → 搜索 **问界 M7 · 3D 车辆卡片**
+5. 编辑仪表盘 → 添加卡片 → 搜索 **问界 M7 · 3D 车辆卡片**（或 **问界 M7 · 3D 车辆卡片 移动端**）
 
-> 安装后文件位于 `config/www/community/HA-AITO-M7/`：`m7-card.js`、`m7-card.css`、`vendor-three.js`、`AITO_M7_blue.glb`（约 27 MB）。
+> 安装后文件位于 `config/www/community/HA-AITO-M7/`：`m7-card.js`、`m7-card.css`、`vendor-three.js`、`AITO_M7_blue.glb`（约 27 MB）、`AITO_M7_mobile.glb`（约 4.2 MB）。
+> 两个卡片共用同一个入口脚本与样式，移动端卡片会自动加载 `AITO_M7_mobile.glb`。
 
 ### 方式二：手动安装
 
-1. 把 [dist/](dist) 目录下的 4 个文件复制到 Home Assistant 的 `config/www/m7-car-card/`
+1. 把 [dist/](dist) 目录下的文件（`m7-card.js`、`m7-card.css`、`vendor-three.js`、`AITO_M7_blue.glb`、`AITO_M7_mobile.glb`）复制到 Home Assistant 的 `config/www/m7-car-card/`
 2. 设置 → 仪表盘 → 右上角 ⋮ → 资源 → 添加：`/local/m7-car-card/m7-card.js`，类型选 **JavaScript 模块**
 3. 刷新后即可在卡片列表中选择本卡片
 
@@ -45,7 +47,7 @@
 把实体 ID 换成自己的即可，未填的字段使用演示数据 / 隐藏对应交互。
 
 ```yaml
-type: custom:m7-car-card
+type: custom:m7-car-card          # 移动端使用 custom:m7-car-card-mobile（默认加载 AITO_M7_mobile.glb）
 height: 480                     # 可选，卡片高度（px，默认 480）
 base_url: /hacsfiles/HA-AITO-M7/   # 可选，资源目录（默认按脚本 URL 自动推断）
 model_url: /hacsfiles/HA-AITO-M7/AITO_M7_blue.glb   # 可选，覆盖模型地址
@@ -127,7 +129,8 @@ services:
 ## 资源加载说明
 
 - 卡片入口为单文件 ES 模块 `m7-card.js`，通过 HACS 安装后资源 URL 形如 `/hacsfiles/HA-AITO-M7/m7-card.js?hacstag=...`。
-- 脚本会自动从自身 URL 推断资源目录（`m7-card.css`、`vendor-three.js`、`AITO_M7_blue.glb`），并把入口 URL 的查询串（如 `hacstag`）附加到子资源上，升级后不会命中旧缓存。
+- 脚本会自动从自身 URL 推断资源目录（`m7-card.css`、`vendor-three.js`、模型文件），并把入口 URL 的查询串（如 `hacstag`）附加到子资源上，升级后不会命中旧缓存。
+- 桌面卡片默认加载 `AITO_M7_blue.glb`，移动端卡片默认加载 `AITO_M7_mobile.glb`；两者共用同一个入口脚本，可按需只使用其中一个模型。
 - HA 以 `<script type="module">` 加载时 `document.currentScript` 为空，卡片会回退扫描 `script[src]`；也可用 `base_url` 手动指定资源目录。
 
 ## 仓库结构
@@ -135,17 +138,18 @@ services:
 ```
 ├── hacs.json                  # HACS 清单
 ├── dist/
-│   ├── m7-card.js             # 卡片主体（自定义元素 <m7-car-card>）
+│   ├── m7-card.js             # 卡片主体（自定义元素 <m7-car-card> / <m7-car-card-mobile>）
 │   ├── m7-card.css            # 卡片样式（注入 shadow root）
 │   ├── vendor-three.js        # three.js + GLTFLoader + OrbitControls + RoomEnvironment
-│   └── AITO_M7_blue.glb       # 车辆 3D 模型（约 27 MB）
+│   ├── AITO_M7_blue.glb       # 桌面版车辆 3D 模型（约 27 MB）
+│   └── AITO_M7_mobile.glb     # 移动端轻量模型（约 4.2 MB）
 ├── images/                    # README 截图
 └── .github/workflows/validate.yml
 ```
 
 ## 常见问题
 
-- **模型加载失败**：确认 `AITO_M7_blue.glb` 与 `m7-card.js` 在同一目录，或通过 `model_url` 指定可访问的地址。
+- **模型加载失败**：确认 `AITO_M7_blue.glb`（桌面版）或 `AITO_M7_mobile.glb`（移动端）与 `m7-card.js` 在同一目录，或通过 `model_url` 指定可访问的地址。
 - **样式未生效**：确认 `m7-card.css` 与 `m7-card.js` 在同一目录。
 - **升级后仍是旧界面**：清除浏览器缓存或重新加载资源（卡片子资源已自动携带入口的 `hacstag` 参数）。
 
