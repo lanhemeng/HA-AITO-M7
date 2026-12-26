@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var CARD_VERSION = '1.1.0';
+  var CARD_VERSION = '1.2.0';
   // 卡片资源目录：优先取当前脚本 URL；HA 以 ES Module 方式加载时没有 currentScript，
   // 回退到扫描 script 标签，最后回退到默认安装路径 /local/m7-car-card/（可用配置 base_url 覆盖）
   // 同时记录入口脚本的查询串（如 HACS 的 ?hacstag=...），附加到同目录子资源上避免升级后命中旧缓存
@@ -47,6 +47,42 @@
 
   function asset(cfg, file) {
     return cfg._base + file + (cfg._tag || '');
+  }
+
+  // ---------- 投影标签隐藏偏好（localStorage 记忆，桌面/移动端卡片共用） ----------
+  var HIDE_TAG_TYPES = ['tire', 'charge', 'temp'];
+  var HIDE_TAG_KEY = 'm7-card:hidden-tags';
+  var hiddenTags = {};
+  var hiddenTagSubs = [];
+  function readHiddenTags() {
+    hiddenTags = {};
+    try {
+      var arr = JSON.parse(window.localStorage.getItem(HIDE_TAG_KEY) || '[]');
+      if (arr && arr.length) {
+        for (var i = 0; i < arr.length; i++) {
+          if (HIDE_TAG_TYPES.indexOf(arr[i]) >= 0) hiddenTags[arr[i]] = true;
+        }
+      }
+    } catch (e) { hiddenTags = {}; }
+  }
+  readHiddenTags();
+  function writeHiddenTags() {
+    var out = [];
+    for (var i = 0; i < HIDE_TAG_TYPES.length; i++) if (hiddenTags[HIDE_TAG_TYPES[i]]) out.push(HIDE_TAG_TYPES[i]);
+    try { window.localStorage.setItem(HIDE_TAG_KEY, JSON.stringify(out)); } catch (e) { /* noop */ }
+  }
+  function setHiddenTag(type, hide) {
+    if (HIDE_TAG_TYPES.indexOf(type) < 0) return;
+    if (hide) hiddenTags[type] = true; else delete hiddenTags[type];
+    writeHiddenTags();
+    for (var i = 0; i < hiddenTagSubs.length; i++) hiddenTagSubs[i]();
+  }
+  if (window.addEventListener) {
+    window.addEventListener('storage', function (e) {
+      if (e.key !== HIDE_TAG_KEY) return;
+      readHiddenTags();
+      for (var i = 0; i < hiddenTagSubs.length; i++) hiddenTagSubs[i]();
+    });
   }
 
   // ---------- 默认配置 ----------
@@ -115,6 +151,7 @@
     + '<symbol id="i-tire" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.4"/><path d="M12 3.5v5.1M12 15.4v5.1M3.5 12h5.1M15.4 12h5.1"/></symbol>'
     + '<symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.3-5.4"/><path d="M4.5 4.5v4h4"/></symbol>'
     + '<symbol id="i-spin" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4.5h-4.5"/></symbol>'
+    + '<symbol id="i-tags" viewBox="0 0 24 24"><path d="M20.2 12.9l-7.6 7.6a1.4 1.4 0 0 1-2 0L4 13.9V4.5h9.4l6.8 6.8a1.1 1.1 0 0 1 0 1.6z"/><circle cx="8.4" cy="8.9" r="1.15"/></symbol>'
     + '</defs></svg>';
 
   // ---------- 卡片模板（只含 3D 舞台） ----------
@@ -133,13 +170,20 @@
     + '    <button type="button" class="icon-btn" id="car-spin" aria-pressed="false" title="自动旋转"><svg class="ico"><use href="#i-spin"/></svg></button>'
     + '    <button type="button" class="icon-btn" id="car-reset" title="重置视角"><svg class="ico"><use href="#i-reset"/></svg></button>'
     + '  </div>'
+    + '  <button type="button" class="icon-btn car-tagbtn" id="car-taghide" aria-expanded="false" aria-controls="tag-pop" data-active="0" title="隐藏标签" aria-label="隐藏标签"><svg class="ico"><use href="#i-tags"/></svg></button>'
+    + '  <div class="tag-pop" id="tag-pop" role="group" aria-label="选择要隐藏的标签">'
+    + '    <div class="tag-pop-h">隐藏标签</div>'
+    + '    <button type="button" class="tag-opt" data-tag-opt="tire" aria-pressed="false"><span class="tag-box" aria-hidden="true"></span><svg class="ico"><use href="#i-tire"/></svg><span>胎压</span></button>'
+    + '    <button type="button" class="tag-opt" data-tag-opt="charge" aria-pressed="false"><span class="tag-box" aria-hidden="true"></span><svg class="ico"><use href="#i-charge"/></svg><span>充电</span></button>'
+    + '    <button type="button" class="tag-opt" data-tag-opt="temp" aria-pressed="false"><span class="tag-box" aria-hidden="true"></span><svg class="ico"><use href="#i-temp"/></svg><span>温度</span></button>'
+    + '  </div>'
     + '  <div class="stage-tags" id="stage-tags" aria-hidden="true">'
-    + '    <div class="stag tire" data-anchor="-1.455,0.46,1.00" data-normal="0,0,1" data-pos="side"><span class="dot"></span><span class="lead" style="width:20px"></span><span class="pill"><svg class="ico"><use href="#i-tire"/></svg><span class="k">左前胎压</span><span class="v" id="v-tp-fl">2.60 bar</span></span></div>'
-    + '    <div class="stag tire" data-anchor="-1.455,0.46,-1.00" data-normal="0,0,-1" data-pos="side"><span class="dot"></span><span class="lead" style="width:20px"></span><span class="pill"><svg class="ico"><use href="#i-tire"/></svg><span class="k">右前胎压</span><span class="v" id="v-tp-fr">2.50 bar</span></span></div>'
-    + '    <div class="stag tire" data-anchor="1.367,0.46,1.00" data-normal="0,0,1" data-pos="side"><span class="dot"></span><span class="lead" style="width:20px"></span><span class="pill"><svg class="ico"><use href="#i-tire"/></svg><span class="k">左后胎压</span><span class="v" id="v-tp-rl">2.60 bar</span></span></div>'
-    + '    <div class="stag tire" data-anchor="1.367,0.46,-1.00" data-normal="0,0,-1" data-pos="side"><span class="dot"></span><span class="lead" style="width:20px"></span><span class="pill"><svg class="ico"><use href="#i-tire"/></svg><span class="k">右后胎压</span><span class="v" id="v-tp-rr">2.60 bar</span></span></div>'
-    + '    <div class="stag" data-always="1" data-anchor="0.18,1.72,0.0" data-normal="0,1,0" data-pos="above"><span class="dot"></span><span class="lead" style="height:24px"></span><span class="pill"><svg class="ico"><use href="#i-temp"/></svg><span class="k">车内 / 设定</span><span class="v"><span id="v-cabin-temp">12.5 °C</span> / <span id="v-ac-set">20.0 °C</span></span></span></div>'
-    + '    <div class="stag off" id="tag-charge" data-anchor="1.578,1.048,0.921" data-normal="0.06,0.31,0.95" data-pos="side" data-top-drop="28"><span class="dot"></span><span class="lead" style="width:22px"></span><span class="pill"><svg class="ico"><use href="#i-charge"/></svg><span class="v" id="tag-chg-state">未充电</span><span class="vsep" aria-hidden="true"></span><span class="v chg-val"><svg class="ico ico-mini"><use href="#i-current"/></svg><span id="tag-chg-amp">0.00 A</span></span><span class="vsep" aria-hidden="true"></span><span class="v chg-val"><svg class="ico ico-mini"><use href="#i-hourglass"/></svg><span id="tag-chg-eta">0 分钟</span></span></span></div>'
+    + '    <div class="stag tire" data-tag-type="tire" data-anchor="-1.455,0.46,1.00" data-normal="0,0,1" data-pos="side"><span class="dot"></span><span class="lead" style="width:20px"></span><span class="pill"><svg class="ico"><use href="#i-tire"/></svg><span class="k">左前胎压</span><span class="v" id="v-tp-fl">2.60 bar</span></span></div>'
+    + '    <div class="stag tire" data-tag-type="tire" data-anchor="-1.455,0.46,-1.00" data-normal="0,0,-1" data-pos="side"><span class="dot"></span><span class="lead" style="width:20px"></span><span class="pill"><svg class="ico"><use href="#i-tire"/></svg><span class="k">右前胎压</span><span class="v" id="v-tp-fr">2.50 bar</span></span></div>'
+    + '    <div class="stag tire" data-tag-type="tire" data-anchor="1.367,0.46,1.00" data-normal="0,0,1" data-pos="side"><span class="dot"></span><span class="lead" style="width:20px"></span><span class="pill"><svg class="ico"><use href="#i-tire"/></svg><span class="k">左后胎压</span><span class="v" id="v-tp-rl">2.60 bar</span></span></div>'
+    + '    <div class="stag tire" data-tag-type="tire" data-anchor="1.367,0.46,-1.00" data-normal="0,0,-1" data-pos="side"><span class="dot"></span><span class="lead" style="width:20px"></span><span class="pill"><svg class="ico"><use href="#i-tire"/></svg><span class="k">右后胎压</span><span class="v" id="v-tp-rr">2.60 bar</span></span></div>'
+    + '    <div class="stag" data-tag-type="temp" data-always="1" data-anchor="0.18,1.72,0.0" data-normal="0,1,0" data-pos="above"><span class="dot"></span><span class="lead" style="height:24px"></span><span class="pill"><svg class="ico"><use href="#i-temp"/></svg><span class="k">车内 / 设定</span><span class="v"><span id="v-cabin-temp">12.5 °C</span> / <span id="v-ac-set">20.0 °C</span></span></span></div>'
+    + '    <div class="stag off" id="tag-charge" data-tag-type="charge" data-anchor="1.578,1.048,0.921" data-normal="0.06,0.31,0.95" data-pos="side" data-top-drop="28"><span class="dot"></span><span class="lead" style="width:22px"></span><span class="pill"><svg class="ico"><use href="#i-charge"/></svg><span class="v" id="tag-chg-state">未充电</span><span class="vsep" aria-hidden="true"></span><span class="v chg-val"><svg class="ico ico-mini"><use href="#i-current"/></svg><span id="tag-chg-amp">0.00 A</span></span><span class="vsep" aria-hidden="true"></span><span class="v chg-val"><svg class="ico ico-mini"><use href="#i-hourglass"/></svg><span id="tag-chg-eta">0 分钟</span></span></span></div>'
     + '  </div>'
     + '  <div class="stage-foot">'
     + '    <span class="foot-item"><svg class="ico"><use href="#i-odo"/></svg>总里程 <b id="v-odo">26,820.00 km</b></span>'
@@ -465,8 +509,10 @@
         var tanV = Math.tan(camera.fov * DEG / 2);
         if (viewName === 'top') {
           // 正俯视：车长（x）沿屏幕纵向；比其它视角再缩小一些，避免车尾压到下方信息区
-          var halfV = size.x * 0.5 / 0.56;
-          var halfH = size.z * 0.5 / 0.46;
+          // 移动端卡片在此基础上再缩到 80%（车长占屏 56% × 0.8）
+          var topK = cfg._topScale || 1;
+          var halfV = size.x * 0.5 / (0.56 * topK);
+          var halfH = size.z * 0.5 / (0.46 * topK);
           return Math.max(halfV / tanV, halfH / (tanV * a)) * 1.03;
         }
         var halfW = size.x * 0.5 / 0.58;
@@ -590,6 +636,7 @@
           normal: n ? new THREE.Vector3(n.split(',').map(Number)[0], n.split(',').map(Number)[1], n.split(',').map(Number)[2]).normalize() : null,
           pos: el.getAttribute('data-pos') || 'out',
           topDrop: parseFloat(el.getAttribute('data-top-drop')) || 0,
+          type: el.getAttribute('data-tag-type') || '',
           always: el.classList.contains('tire') || el.hasAttribute('data-always'),
           // 俯视图避车：胎压与充电标签参与；温度标签保持原样
           avoidTop: el.classList.contains('tire') || el.id === 'tag-charge',
@@ -622,6 +669,16 @@
           if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
         }
         return { x0: x0, y0: y0, x1: x1, y1: y1 };
+      }
+      // 当前可见标签是否全部隐藏（隐藏时不再计算俯视避车）
+      function anyTagShown() {
+        for (var i = 0; i < tags.length; i++) {
+          var el = tags[i].el;
+          if (hiddenTags[el.getAttribute('data-tag-type')]) continue;
+          if (el.classList.contains('off')) continue;
+          return true;
+        }
+        return false;
       }
       // 仅俯视改引线长度；其它视角一律还原内联原始长度
       function setLead(t, px) {
@@ -701,13 +758,13 @@
         var cx = (centerNdc.x * 0.5 + 0.5) * w;
         // 仅固定「俯视」视角且相机已基本到位时启用避车，
         // 避免视角切换过渡途中标签提前跳动；自由视角完全沿用原布局
-        var avoidTop = mode === 'top' && camEl > 82;
+        var avoidTop = mode === 'top' && camEl > 82 && anyTagShown();
         var carR = avoidTop ? topCarRect(w, h) : null;
         var hudBottom = (avoidTop && hudEl) ? hudEl.offsetTop + hudEl.offsetHeight : 0;
         var placed = [];
         for (var i = 0; i < tags.length; i++) {
           var t = tags[i], el = t.el;
-          if (el.classList.contains('off')) { el.classList.remove('show'); continue; }
+          if (el.classList.contains('off') || hiddenTags[t.type]) { el.classList.remove('show'); continue; }
           var visible = true;
           if (t.normal && !topView && !t.always) {
             tmpD.copy(camera.position).sub(t.anchor).normalize();
@@ -837,6 +894,14 @@
       loadingEl.classList.add('hide');
       setMode(heroName);
       if (heroName !== FREE_VIEW && !reduceMotion) flyTo(hero, 1300);
+      // 标签隐藏偏好变化时同步更新各标签的显隐
+      hiddenTagSubs.push(function () {
+        for (var i = 0; i < tags.length; i++) {
+          var el = tags[i].el;
+          if (hiddenTags[tags[i].type]) el.classList.remove('show');
+        }
+        updateTags();
+      });
       if (host) {
         host.dataset.ready = '1';
         // HA 切走视图时暂停渲染循环，重新连上时恢复（不重建 WebGL 上下文）
@@ -857,9 +922,10 @@
       super();
       this.attachShadow({ mode: 'open' });
     }
-    // 子类可覆盖：默认模型文件与渲染像素比上限
+    // 子类可覆盖：默认模型文件、渲染像素比上限、俯视缩放系数
     static get modelFile() { return 'AITO_M7_blue.glb'; }
     static get maxPixelRatio() { return 2; }
+    static get topScale() { return 1; }
     static getStubConfig() {
       return { entities: {} };
     }
@@ -870,6 +936,7 @@
       this._cfg._tag = resolveTag(this._cfg);
       this._cfg._modelFile = this.constructor.modelFile || 'AITO_M7_blue.glb';
       this._cfg._maxDpr = this.constructor.maxPixelRatio || 2;
+      this._cfg._topScale = this.constructor.topScale || 1;
       ensureVendor(this._cfg);
       if (!this._built) {
         this.shadowRoot.innerHTML = '<link rel="stylesheet" href="' + asset(this._cfg, 'm7-card.css') + '">' + TEMPLATE;
@@ -912,6 +979,48 @@
         var list = S.MOVING_STATES;
         S.set('moving', list[(list.indexOf(S.state.moving) + 1) % list.length]);
       });
+
+      // ---- 右侧「隐藏标签」按钮 + 选择面板 ----
+      var tagBtn = $('car-taghide');
+      var tagPop = $('tag-pop');
+      var tagOpts = Array.prototype.slice.call(root.querySelectorAll('[data-tag-opt]'));
+      function syncTagUi() {
+        var anyHide = false;
+        tagOpts.forEach(function (b) {
+          var tp = b.getAttribute('data-tag-opt');
+          var on = !!hiddenTags[tp];
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+          if (on) anyHide = true;
+        });
+        tagBtn.setAttribute('data-active', anyHide ? '1' : '0');
+      }
+      function setPopOpen(open) {
+        root.classList.toggle('tag-pop-open', !!open);
+        tagBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+      tagBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        setPopOpen(!root.classList.contains('tag-pop-open'));
+      });
+      tagOpts.forEach(function (b) {
+        b.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var tp = b.getAttribute('data-tag-opt');
+          setHiddenTag(tp, !hiddenTags[tp]);
+        });
+      });
+      // 点击面板外部 / 按 Esc 时收起（只在展开状态下生效，不影响 3D 拖动）
+      root.addEventListener('pointerdown', function (e) {
+        if (!root.classList.contains('tag-pop-open')) return;
+        var path = e.composedPath ? e.composedPath() : [];
+        if (path.indexOf(tagPop) >= 0 || path.indexOf(tagBtn) >= 0) return;
+        setPopOpen(false);
+      }, true);
+      root.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') setPopOpen(false);
+      });
+      hiddenTagSubs.push(syncTagUi);
+      syncTagUi();
     }
 
     _render() {
@@ -1055,6 +1164,8 @@
   class M7CarCardMobile extends M7CarCard {
     static get modelFile() { return 'AITO_M7_mobile.glb'; }
     static get maxPixelRatio() { return 1.5; }
+    // 移动端俯视图车辆再缩小到 80%（车长占屏 56% → 44.8%）
+    static get topScale() { return 0.8; }
   }
 
   if (!customElements.get('m7-car-card')) {
